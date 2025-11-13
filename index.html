@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zeech Admin Panel</title>
+<script src="https://cdn.ably.io/lib/ably.min-1.js"></script>
+<style>
+body{margin:0;font-family:sans-serif;background:#0e0e0e;color:#fff;padding:1rem}
+h1{text-align:center;margin-bottom:1rem}
+.stat{background:#1b1b1b;padding:1rem;margin:.5rem 0;border-radius:10px}
+.num{font-size:1.6rem;color:#00bfff}
+ul{padding-left:1.2rem}
+button{margin-left:.5rem;padding:.3rem .6rem;border:none;border-radius:5px;color:#fff;cursor:pointer}
+.blockBtn{background:#dc3545;}
+.unblockBtn{background:#28a745;}
+</style>
+</head>
+<body>
+
+<script>
+// Simple password check
+const pwd = prompt("Enter admin key:");
+if(pwd!=="Flexidevstudio"){alert("Wrong key!"); document.body.innerHTML="<h2>Access Denied</h2>"; throw new Error("Wrong key");}
+</script>
+
+<h1>🛡️ Zeech Admin Dashboard</h1>
+
+<div class="stat">Online users: <span id="online" class="num">0</span></div>
+<div class="stat">Messages sent this session: <span id="msgCount" class="num">0</span></div>
+
+<div class="stat">Active anonymous IDs:</div>
+<ul id="userList"></ul>
+
+<div class="stat">Blocked Users:</div>
+<ul id="blockedList"></ul>
+
+<script>
+const ABLY_KEY = "n71aDg.Orkzww:R1GM_0-1pINgPGPiP5qeBSb7UiPT2VKNLXRRgB5xCAo"; // 🔐 Paste your Ably key
+const ably = new Ably.Realtime(ABLY_KEY);
+const channel = ably.channels.get("zeech-room");
+
+let msgCount = 0;
+const onlineEl = document.getElementById("online");
+const msgCountEl = document.getElementById("msgCount");
+const userList = document.getElementById("userList");
+const blockedList = document.getElementById("blockedList");
+
+// Load blocked users from localStorage
+let blockedUsers = JSON.parse(localStorage.getItem("zeech_blocked")||"[]");
+
+// Render blocked list
+function renderBlocked(){
+  blockedList.innerHTML="";
+  blockedUsers.forEach(u=>{
+    const li=document.createElement("li");
+    li.textContent = u.id + " (" + u.reason + ")";
+    const btn = document.createElement("button");
+    btn.textContent="Unblock";
+    btn.className="unblockBtn";
+    btn.onclick=()=>{
+      blockedUsers = blockedUsers.filter(b=>b.id!==u.id);
+      localStorage.setItem("zeech_blocked",JSON.stringify(blockedUsers));
+      renderBlocked();
+    };
+    li.appendChild(btn);
+    blockedList.appendChild(li);
+  });
+}
+renderBlocked();
+
+// Count messages
+channel.subscribe("message",()=>{msgCount++;msgCountEl.textContent=msgCount;});
+
+// Presence updates
+channel.presence.subscribe("enter",updatePresence);
+channel.presence.subscribe("leave",updatePresence);
+
+function updatePresence(){
+  channel.presence.get((err,members)=>{
+    if(err) return;
+    onlineEl.textContent = members.length;
+    userList.innerHTML="";
+    members.forEach(m=>{
+      if(!blockedUsers.find(b=>b.id===m.clientId)){
+        const li=document.createElement("li");
+        li.textContent = m.clientId;
+        const btn = document.createElement("button");
+        btn.textContent="Block";
+        btn.className="blockBtn";
+        btn.onclick=()=>{
+          const reason = prompt("Reason for blocking "+m.clientId+":");
+          if(reason){
+            blockedUsers.push({id:m.clientId,reason});
+            localStorage.setItem("zeech_blocked",JSON.stringify(blockedUsers));
+            renderBlocked();
+          }
+        };
+        li.appendChild(btn);
+        userList.appendChild(li);
+      }
+    });
+  });
+}
+setInterval(updatePresence,3000);
+</script>
+</body>
+</html>
